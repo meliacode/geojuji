@@ -1,26 +1,25 @@
 # Geojuji
 
-Geojuji is a personal kit to install all front-end tools on macOS for development.
+Geojuji is a personal macOS development setup. It keeps Bash and Git configuration, terminal themes, editor defaults and maintenance scripts together so the setup can be repeated on another machine.
 
-## Concept
+## Repository installation
 
-Geojuji contains all the basic configurations and dependencies needed to develop JS projects on macOS. The idea is to keep versioned shells and software configuration files. Then, it is possible to remount a user station quickly with a constant configuration between each station.
+:warning: Before cloning, follow the command-line tools installation step in the [shell guide](docs/1-shell.md#2-apple-command-line-tools).
 
-## Installation
-
-Get a version of this repository on your git account and then clone the repository on your machine before adjusting configurations.
+Clone your copy of the repository, replacing `YOUR_ACCOUNT` with the account hosting it:
 
 ```bash
-git clone  git@github.com:[username]/geojuji.git  ~/geojuji
+git clone https://github.com/YOUR_ACCOUNT/geojuji.git "$HOME/geojuji"
 ```
 
-## Step-by-Step Guide
+You can use an SSH URL after configuring an SSH key. If the repository is private, authenticate with your Git provider when cloning.
 
-Follow the guide to set up all the necessary tools for macOS front-end development:
+## Step-by-step setup
 
-1. [Shell Configurations](./docs/1-shell.md)
-2. [Package Managers](./docs/2-packages-manager.md)
-3. [Applications](./docs/3-applications.md)
-4. [PHP Environment](./docs/4-php-environment.md) _(Optional)_
+Follow the guides in order. Commands in the guides assume the checkout is at `~/geojuji`. Replace that path if you cloned it elsewhere.
 
-The guide above will refer to the current repository as `~/geojuji/`. Please adjust all commands as needed.
+1. [Shell and Git](docs/1-shell.md)
+2. [Package managers](docs/2-packages-manager.md)
+3. [Applications](docs/3-applications.md)
+4. [PHP environment](docs/4-php-environment.md) (optional)
+5. [AI agents](docs/5-ai-agents.md) (optional)
