@@ -28,8 +28,8 @@
     autosetuprebase = always
 
 [push]
-    # Action to take if no refspec is explicitly given
-    default = matching
+    # Push the current branch when no refspec is explicitly given.
+    default = current
 
 [color]
     ui = auto
@@ -54,19 +54,19 @@
     tool = vscode
 
 [mergetool]
-    # Keep original file with conflict
+    # Do not keep an additional backup of the conflicted file
     keepBackup = false
 
 [mergetool "vscode"]
-    cmd = code --wait $MERGED
+    cmd = code --wait \"$MERGED\"
     trustExitCode = true
 
 [diff]
     tool = vscode
 
 [difftool]
-    # Prompt before each invocation of the diff tool.
+    # Open the diff tool without prompting for each file.
     prompt = false
 
 [difftool "vscode"]
-    cmd = code --wait --diff $LOCAL $REMOTE
+    cmd = code --wait --diff \"$LOCAL\" \"$REMOTE\"

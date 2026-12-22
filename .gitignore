@@ -1,10 +1,2 @@
-# /app/iterm
-*.iterm2.plist
-
-# /app/apache2
-app/apache2/indexv/*
-!app/apache2/indexv/*.sample
-
-# /shell/git
-shell/git/gituser
-shell/secure/allowed_signers
+# Git identity
+/shell/git/gituser

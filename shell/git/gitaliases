@@ -41,7 +41,7 @@
     ########## HELPERS
 
     br-bydate      = "branch --sort=-committerdate --format='%(HEAD) %(color:yellow)%(refname:short)%(color:reset) - %(color:red)%(objectname:short)%(color:reset) %(color:green)(%(committerdate:relative))%(color:reset) - %(contents:subject) %(color:cyan)<%(authorname)>%(color:reset)'"
-    br-clean       = !bash -c 'git branch -vv | grep "gone]" | grep -o "^[[:space:]]*[^[:space:]]*" | xargs git branch -D'
+    br-clean       = "!f() { git for-each-ref --format='%(refname:short) %(upstream:track)' refs/heads | while read -r branch track; do if [ \"$track\" = '[gone]' ]; then git branch -D -- \"$branch\" || exit 1; fi; done; }; f"
     ci-empty       = commit --allow-empty -m \"chore(ci): trigger new build\"
     reba-merges    = rebase -i --rebase-merges --onto
     history-action = "reflog --format='* %C(red)%h%Creset %C(yellow)%gd%Creset - %gs %C(green)(%cr)%Creset' --all"

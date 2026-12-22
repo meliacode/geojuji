@@ -1,10 +1,18 @@
 ###########
-#  ~/.gitconfig
-#  Your personal git config that you don't want to keep versioned
+#  ~/.gituser
+#  Personal Git identity and SSH signing key for this machine.
 ###########
 
 
 [user]
+    # Name recorded as the author and committer of new commits.
     name = John Doe
+
+    # Email recorded in commits; use an address associated with your Git account.
     email = johndoe@domain.tld
+
+    # Personal account handle, available for custom commands and aliases.
     username = johndoe
+
+    # SSH public key used to sign commits; update this path for your machine.
+    signingkey = ~/.ssh/id_ed25519.pub
