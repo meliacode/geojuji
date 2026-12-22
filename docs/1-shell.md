@@ -101,11 +101,12 @@ command -v envcleaner
 
 Give new executable scripts permission with `chmod 755 path/to/script`.
 
-| Script       | Purpose                                                |
-| ------------ | ------------------------------------------------------ |
-| `envcleaner` | Clean generated files and folders from the workspace.  |
-| `envmanager` | Inspect and update the machine's packages.             |
-| `gitapply`   | Run a Git command across repositories under `~/Sites`. |
+| Script           | Purpose                                                |
+| ---------------- | ------------------------------------------------------ |
+| `envcleaner`     | Clean generated files and folders from the workspace.  |
+| `envmanager`     | Inspect and update the machine's packages.             |
+| `gitapply`       | Run a Git command across repositories under `~/Sites`. |
+| `gitbranchclean` | List or remove merged local and remote branches.       |
 
 ## 4. Git configuration
 

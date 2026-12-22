@@ -1,0 +1,155 @@
+#!/bin/bash
+
+source "$(dirname -- "${BASH_SOURCE[0]}")/utils-functions.sh" || exit 1
+
+###########
+# GitBranchClean
+# List or remove branches merged into a local branch.
+###########
+
+# USAGE
+# --------------------------------
+
+function fnUsage() {
+    echo -e "${YELLOW_UL}Usage:${RESET}"
+    echo -e "  $(basename "$0") ${GREEN}<list|clean> <branch>${RESET}"
+    echo ""
+    echo "Lists or removes local and remote branches merged into the local target."
+    echo "Protected branches: develop, main, production, uat, stage, qa, test."
+    echo "Remote branches are based on the last fetch; fetch first to refresh them."
+}
+
+
+# FUNCTIONS
+# --------------------------------
+
+# Keep protected names and branches checked out in any worktree.
+function fnProtected() {
+    local name=$1 checked
+    [ "$name" != "$TARGET" ] || return 0
+    case $(printf '%s' "$name" | tr '[:upper:]' '[:lower:]') in
+        develop|dev|qa|test|uat|stage|main|production) return 0 ;;
+    esac
+    for checked in "${CHECKED_OUT[@]}"; do
+        [ "$name" != "$checked" ] || return 0
+    done
+    return 1
+}
+
+# Collect merged branches using the local target and remote-tracking refs.
+function fnList() {
+    local ref oid remote name line
+    LOCAL_REFS=() LOCAL_OIDS=() REMOTE_NAMES=() REMOTE_REFS=() REMOTE_OIDS=() CHECKED_OUT=()
+
+    # Exclude branches checked out in this repository or another worktree.
+    while IFS= read -r line; do
+        case $line in
+            'branch refs/heads/'*) CHECKED_OUT+=("${line#branch refs/heads/}") ;;
+        esac
+    done < <(git worktree list --porcelain)
+
+    # Save each branch and its commit so clean can check it again.
+    styleSubtitle "Local branches"
+    while IFS=' ' read -r ref oid; do
+        [ -n "$ref" ] || continue
+        name=${ref#refs/heads/}
+        fnProtected "$name" && continue
+        LOCAL_REFS+=("$name")
+        LOCAL_OIDS+=("$oid")
+        printf '  %s\n' "$name"
+    done < <(git for-each-ref --merged "$TARGET_OID" --format='%(refname) %(objectname)' refs/heads/)
+    [ ${#LOCAL_REFS[@]} -gt 0 ] || styleInfo "No merged local branches."
+
+    # Skip symbolic remote HEAD references and remember each remote branch.
+    styleSubtitle "Remote branches"
+    while IFS= read -r remote; do
+        [ -n "$remote" ] || continue
+        while IFS=' ' read -r ref oid; do
+            [ -n "$ref" ] || continue
+            name=${ref#refs/remotes/"$remote"/}
+            fnProtected "$name" && continue
+            REMOTE_NAMES+=("$remote")
+            REMOTE_REFS+=("$name")
+            REMOTE_OIDS+=("$oid")
+            printf '  %s/%s\n' "$remote" "$name"
+        done < <(git for-each-ref --merged "$TARGET_OID" --format='%(if)%(symref)%(then)%(else)%(refname) %(objectname)%(end)' "refs/remotes/$remote/")
+    done < <(git remote)
+    [ ${#REMOTE_REFS[@]} -gt 0 ] || styleInfo "No merged remote branches."
+}
+
+# Confirm and delete the branches displayed above.
+function fnClean() {
+    local answer index result=0
+
+    # Show the same candidates as list before asking for confirmation.
+    fnList
+    if [ ${#LOCAL_REFS[@]} -eq 0 ] && [ ${#REMOTE_REFS[@]} -eq 0 ]; then
+        return 0
+    fi
+
+    printf '%bDelete the listed local and remote branches? [y/N] %b' "$YELLOW" "$RESET"
+    IFS= read -r answer || return 1
+    case $answer in
+        y|Y|yes|YES) ;;
+        *) styleWarn "Cleanup cancelled."; return 1 ;;
+    esac
+
+    # Stop if the target changed while waiting for confirmation.
+    if [ "$(git rev-parse --verify "refs/heads/$TARGET^{commit}" 2>/dev/null)" != "$TARGET_OID" ]; then
+        styleError "Target branch changed; run the command again."
+        return 1
+    fi
+
+    # Delete a local branch only if it still points to the listed commit.
+    for ((index=0; index<${#LOCAL_REFS[@]}; index++)); do
+        if [ "$(git rev-parse --verify "refs/heads/${LOCAL_REFS[index]}" 2>/dev/null)" != "${LOCAL_OIDS[index]}" ]; then
+            styleWarn "Branch changed: ${LOCAL_REFS[index]}"
+            result=1
+            continue
+        fi
+        cmdPrintAndDo git branch -D -- "${LOCAL_REFS[index]}" || result=1
+    done
+
+    # The lease prevents deleting a remote branch that changed since the last fetch.
+    for ((index=0; index<${#REMOTE_REFS[@]}; index++)); do
+        cmdPrintAndDo git push --force-with-lease="refs/heads/${REMOTE_REFS[index]}:${REMOTE_OIDS[index]}"  "${REMOTE_NAMES[index]}" ":refs/heads/${REMOTE_REFS[index]}" || result=1
+    done
+    return "$result"
+}
+
+
+# SWITCHER
+# --------------------------------
+
+# Select one action or show usage.
+case ${1:-} in
+    list) ACTION=fnList ;;
+    clean) ACTION=fnClean ;;
+    -h|--help) fnUsage; exit 0 ;;
+    *) fnUsage; exit 1 ;;
+esac
+
+# Require one local target branch.
+if [ $# -ne 2 ]; then
+    fnUsage
+    exit 1
+fi
+
+# Check Git and ensure the current directory belongs to a repository.
+haveCommandExec git
+isInGitProject
+
+# Resolve the local target once for both listing and cleanup.
+TARGET=$2
+TARGET_OID=$(git rev-parse --verify --quiet "refs/heads/$TARGET^{commit}") || {
+    styleError "Local branch not found: $TARGET"
+    exit 1
+}
+
+# Display the target and run the selected action.
+styleTitle "GitBranchClean"
+
+echo -e "${YELLOW_UL}Merged into:${RESET} $TARGET"
+echo "Remote branches reflect the last fetch."
+
+"$ACTION"
