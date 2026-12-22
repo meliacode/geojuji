@@ -1,270 +1,165 @@
 #!/bin/bash
 
-source utils-ui.sh
-source utils-functions.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/utils-functions.sh" || exit 1
 
 ###########
 # EnvManager
-# A helper to get a status for computer dependencies managers.
+# Inspect and update the development environment.
 ###########
 
 # USAGE
 # --------------------------------
 
-# Check if there is at least one argument.
-if [ $# -lt 1 ]; then
+function fnUsage() {
     echo -e "${YELLOW_UL}Usage:${RESET}"
-    echo -e "  $(basename "$0") ${GREEN}<command> [<package> --print]${RESET}"
+    echo -e "  $(basename "$0") ${GREEN}<command> [brew|node|ruby]${RESET}"
     echo ""
     echo -e "${YELLOW_UL}Commands:${RESET}"
-    echo -e "  ${GREEN}doctor${RESET}    Verify the environment of installed packages."
+    echo -e "  ${GREEN}doctor${RESET}    Show installed versions and packages."
     echo -e "  ${GREEN}outdated${RESET}  List outdated packages."
-    echo -e "  ${GREEN}update${RESET}    Update installed global packages."
-    echo -e "  ${GREEN}upgrade${RESET}   Update global packages and clean up."
-    echo -e "  ${GREEN}all${RESET}       Update all packages without printing the result."
+    echo -e "  ${GREEN}update${RESET}    Update package managers."
+    echo -e "  ${GREEN}upgrade${RESET}   Upgrade installed packages."
+    echo -e "  ${GREEN}all${RESET}       Run update, upgrade and doctor."
     echo ""
     echo -e "${YELLOW_UL}Packages:${RESET}"
-    echo -e "  ${GREEN}-${RESET}         [!] If none, all will be done: brew -> ruby -> node"
-    echo -e "  ${GREEN}brew${RESET}      Homebrew."
-    echo -e "  ${GREEN}node${RESET}      NodeJS."
-    echo -e "  ${GREEN}ruby${RESET}      Ruby."
+    echo -e "  ${GREEN}brew${RESET}      Homebrew formulae and casks."
+    echo -e "  ${GREEN}node${RESET}      Node.js and global npm packages."
+    echo -e "  ${GREEN}ruby${RESET}      Ruby and installed gems."
+    echo -e "  ${GREEN}-${RESET}         Omit the package to include all three (brew node ruby)."
     echo ""
-    echo -e "${YELLOW_UL}Options:${RESET}"
-    echo -e "  ${GREEN}--print${RESET}   Print the result in markdown format."
-    exit 1
-fi
+}
 
 
 # FUNCTIONS
 # --------------------------------
 
-# Usage: printMDSubtitle <subtitle> <command> <print:true|false>
-function printMDSubtitle() {
-    if [ "$2" == "doctor" ] && [ "$3" == "true" ]; then
-        echo -e ""
-        echo "## $1"
-        echo -e ""
-
-        YELLOW='\n**'
-        RESET='**\n'
-        CODE='```'
-    else
-        styleSubtitle "$1 - $2"
-    fi
-}
-
-function fnNodejs() {
-    printMDSubtitle "NodeJS" $1 $2
-
+# Node.js and global npm packages.
+function fnNode() {
     haveCommandExec node
     haveCommandExec npm
 
-    BIN_NODE=$(/usr/bin/which node)
-    BIN_NPM=$(/usr/bin/which npm)
-
     case $1 in
-        "doctor")
-            echo -e "${YELLOW}Path:${RESET}    $BIN_NODE"
-            echo -e "${YELLOW}Version:${RESET} $($BIN_NODE --version)"
-            echo -e "${YELLOW}Path:${RESET}    $BIN_NPM"
-            echo -e "${YELLOW}Version:${RESET} $($BIN_NPM --version)"
-
-            echo -e ""
-            echo -e "${YELLOW}Packages installed:${RESET}"
-
-            echo -e $CODE
-            $BIN_NPM list -g --depth=0
-            echo -e $CODE
+        doctor)
+            echo -e "${YELLOW}Path:${RESET} $(command -v node)"
+            echo -ne "${YELLOW}Version:${RESET} "
+            node --version || return 1
+            echo -e "${YELLOW}Path:${RESET} $(command -v npm)"
+            echo -ne "${YELLOW}Version:${RESET} "
+            npm --version || return 1
+            echo ""
+            echo -e "${YELLOW}Global packages:${RESET}"
+            npm list --global --depth=0
             ;;
-        "outdated")
-            $BIN_NPM outdated -g --depth=0
+        outdated)
+            cmdPrintAndDo npm outdated --global --depth=0 --no-json --no-parseable --color=false
             ;;
-        "update")
-            $BIN_NPM install -g npm
+        update)
+            cmdPrintAndDo npm install --global npm
             ;;
-        "upgrade")
-            $BIN_NPM update -g
-            ;;
-        *)
-            styleError "Unknown command: $1"
+        upgrade)
+            cmdPrintAndDo npm update --global
             ;;
     esac
 }
 
+# Ruby and RubyGems installed on the machine.
 function fnRuby() {
-    printMDSubtitle "Ruby" $1 $2
-
     haveCommandExec ruby
     haveCommandExec gem
 
-    BIN_RUBY=$(/usr/bin/which ruby)
-    BIN_GEM=$(/usr/bin/which gem)
-
     case $1 in
-        "doctor")
-            echo -e "${YELLOW}Path:${RESET}    $BIN_RUBY"
-            echo -e "${YELLOW}Version:${RESET} $($BIN_RUBY --version)"
-            echo -e "${YELLOW}Path:${RESET}    $BIN_GEM"
-            echo -e "${YELLOW}Version:${RESET} $($BIN_GEM --version)"
-
-            echo -e ""
-            echo -e "${YELLOW}Gems installed:${RESET}"
-
-            echo -e $CODE
-            $BIN_GEM list --local
-            echo -e $CODE
+        doctor)
+            echo -e "${YELLOW}Path:${RESET} $(command -v ruby)"
+            echo -ne "${YELLOW}Version:${RESET} "
+            ruby --version || return 1
+            echo -e "${YELLOW}Path:${RESET} $(command -v gem)"
+            echo -ne "${YELLOW}Version:${RESET} "
+            gem --version || return 1
+            echo ""
+            echo -e "${YELLOW}Installed gems:${RESET}"
+            gem list --local
             ;;
-        "outdated")
-            echo -e "${PINK_UL}Note:${RESET} Main ruby package is used."
+        outdated)
+            styleInfo "Ruby is provided by the system or its installation manager."
             ;;
-        "update")
-            echo -e "${PINK_UL}Note:${RESET} Main ruby package is used."
+        update)
+            styleInfo "Ruby is provided by the system or its installation manager."
             ;;
-        "upgrade")
-            echo -e "${PINK_UL}Note:${RESET} Main ruby package is used."
-            ;;
-        *)
-            styleError "Unknown command: $1"
+        upgrade)
+            styleInfo "Ruby is provided by the system or its installation manager."
             ;;
     esac
 }
 
+# Homebrew formulae and casks.
 function fnBrew() {
-    printMDSubtitle "Homebrew" $1 $2
-
     haveCommandExec brew
 
-    BIN_BREW=$(/usr/bin/which brew)
-
     case $1 in
-        "doctor")
-            echo -e "${YELLOW}Path:${RESET}    $BIN_BREW"
-            echo -e "${YELLOW}Version:${RESET} $($BIN_BREW --version)"
-
-            echo -e ""
-            echo -e "${YELLOW}Packages installed:${RESET}"
-
-            echo -e $CODE
-            $BIN_BREW ls --versions $(brew leaves)
-            echo -e $CODE
-
-            echo -e ""
-            echo -e "${YELLOW}Packages cask installed:${RESET}"
-
-            echo -e $CODE
-            $BIN_BREW list --cask --versions
-            echo -e $CODE
-
-            echo -e ""
-            echo -e "${YELLOW}Packages pinned:${RESET}"
-
-            echo -e $CODE
-            $BIN_BREW list --pinned
-            echo -e $CODE
+        doctor)
+            echo -e "${YELLOW}Path:${RESET} $(command -v brew)"
+            echo -ne "${YELLOW}Version:${RESET} "
+            brew --version || return 1
+            echo ""
+            echo -e "${YELLOW}Formulae:${RESET}"
+            brew list --formula --versions || return 1
+            echo ""
+            echo -e "${YELLOW}Casks:${RESET}"
+            brew list --cask --versions || return 1
+            echo ""
+            echo -e "${YELLOW}Pinned packages:${RESET}"
+            brew list --pinned
             ;;
-        "outdated")
-            $BIN_BREW outdated
+        outdated)
+            cmdPrintAndDo brew outdated
             ;;
-        "update")
-            $BIN_BREW update --verbose
+        update)
+            cmdPrintAndDo brew update --verbose
             ;;
-        "upgrade")
-            $BIN_BREW upgrade --verbose
-            $BIN_BREW cleanup -s --verbose
-            ;;
-        *)
-            styleError "Unknown command: $1"
+        upgrade)
+            cmdPrintAndDo brew upgrade --verbose || return 1
+            cmdPrintAndDo brew cleanup -s --verbose
             ;;
     esac
 }
-
 
 # SWITCHER
 # --------------------------------
 
-case $1 in
-    "doctor"|"outdated"|"update"|"upgrade")
-        # Arguments check
-        COMMAND=$1
-        PACKAGE=$2
-        PRINT="false"
-
-        if [ "$PACKAGE" == "--print" ]; then
-            PACKAGE="-"
-            PRINT="true"
-        elif [ "$3" == "--print" ]; then
-            PRINT="true"
-        fi
-
-        # Script title
-        if [ "$COMMAND" == "doctor" ] && [ "$PRINT" == "true" ]; then
-            echo "# Checkup Environment"
-            echo -e ""
-            echo -e "**Date of latest checkup:** $(date '+%Y-%m-%d')"
-            echo -e ""
-        else
-            styleTitle "EnvManager"
-        fi
-
-        # Switch commands based on package
-        case $PACKAGE in
-            "brew")
-                fnBrew $COMMAND $PRINT
-                ;;
-            "ruby")
-                fnRuby $COMMAND $PRINT
-                ;;
-            "node")
-                fnNodejs $COMMAND $PRINT
-                ;;
-            "-"|"")
-                fnBrew $COMMAND $PRINT
-                fnRuby $COMMAND $PRINT
-                fnNodejs $COMMAND $PRINT
-                ;;
-            *)
-                styleError "Unknown package: $PACKAGE"
-                ;;
-        esac
-        ;;
-    "all")
-        # Arguments check
-        PACKAGE=$2
-        PRINT="false"
-
-        # Check for --print flag
-        if [[ "$2" == "--print" || "$3" == "--print" ]]; then
-            styleError "'all' command cannot be used with --print flag."
-            exit 1
-        fi
-
-        styleTitle "EnvManager"
-
-        # Switch commands based on package
-        case $PACKAGE in
-            "brew")
-                fnBrew "upgrade" $PRINT
-                fnBrew "update" $PRINT
-                ;;
-            "ruby")
-                fnRuby "upgrade" $PRINT
-                fnRuby "update" $PRINT
-                ;;
-            "node")
-                fnNodejs "upgrade" $PRINT
-                fnNodejs "update" $PRINT
-                ;;
-            *)
-                fnBrew "upgrade" $PRINT
-                fnBrew "update" $PRINT
-                fnRuby "upgrade" $PRINT
-                fnRuby "update" $PRINT
-                fnNodejs "upgrade" $PRINT
-                fnNodejs "update" $PRINT
-                ;;
-        esac
-        ;;
-    *)
-        styleError "Unknown command: $1"
-        ;;
+# Select the actions to run for the requested command.
+case ${1:-} in
+    doctor)   COMMANDS=(doctor) ;;
+    outdated) COMMANDS=(outdated) ;;
+    update)   COMMANDS=(update) ;;
+    upgrade)  COMMANDS=(upgrade) ;;
+    all)      COMMANDS=(update upgrade doctor) ;;
+    -h|--help) fnUsage; exit 0 ;;
+    "") fnUsage; exit 1 ;;
+    *) styleError "Unknown command: $1"; exit 1 ;;
 esac
+
+# Accept at most one package argument.
+if [ $# -gt 2 ]; then
+    styleError "Only one package can be selected."
+    exit 1
+fi
+
+# Select one package, or all packages when none is specified.
+case ${2:--} in
+    brew) PACKAGES=(fnBrew) ;;
+    node) PACKAGES=(fnNode) ;;
+    ruby) PACKAGES=(fnRuby) ;;
+    -)    PACKAGES=(fnBrew fnNode fnRuby) ;;
+    -h|--help) fnUsage; exit 0 ;;
+    *) styleError "Unknown package: $2"; exit 1 ;;
+esac
+
+# Execute the command for each selected package.
+styleTitle "EnvManager"
+
+for COMMAND in "${COMMANDS[@]}"; do
+    for PACKAGE_FUNCTION in "${PACKAGES[@]}"; do
+        styleSubtitle "${PACKAGE_FUNCTION#fn} - $COMMAND"
+        ( "$PACKAGE_FUNCTION" "$COMMAND" ) || exit 1
+    done
+done

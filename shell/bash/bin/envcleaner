@@ -1,62 +1,107 @@
 #!/bin/bash
 
-source utils-ui.sh
-source utils-functions.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/utils-functions.sh" || exit 1
 
 ###########
 # EnvCleaner
-# A helper to clean your working space from useless files.
+# Clean generated files and folders from your workspace.
 ###########
 
 # USAGE
 # --------------------------------
 
-# Check if there is at least one argument.
-if [ $# -lt 1 ]; then
+function fnUsage() {
     echo -e "${YELLOW_UL}Usage:${RESET}"
     echo -e "  $(basename "$0") ${GREEN}<command>${RESET}"
     echo ""
     echo -e "${YELLOW_UL}Commands:${RESET}"
     echo -e "  ${GREEN}ds${RESET}       Remove .DS_Store files."
-    echo -e "  ${GREEN}node${RESET}     Remove 'node_modules' folders - only if folder is under Sites."
-    exit 1
-fi
+    echo -e "  ${GREEN}node${RESET}     Remove node_modules folders under ~/Sites."
+    echo -e "  ${GREEN}cache${RESET}    Remove project caches under ~/Sites."
+    echo ""
+    echo "Cleans the current folder and its descendants."
+    echo "Caches: .next, .nuxt, .svelte-kit, .turbo, .parcel-cache, .vite,"
+    echo "        .astro, .docusaurus, .angular/cache, .nx/cache and coverage."
+}
 
 
 # FUNCTIONS
 # --------------------------------
 
-# Remove .DS_Store files
-function fnRemoveDSStoreFiles() {
-    cmdPrintAndDo find $(PWD) -type f -name ".DS_Store" -depth -delete
+# Confirm removal of generated folders in the current tree.
+function fnConfirm() {
+    local answer
 
-    styleSuccess ".DS_Store files removed successfully."
+    printf '%bRemove %s in %s and its descendants? [y/N] %b' "$YELLOW" "$1" "$ROOT" "$RESET"
+
+    if ! IFS= read -r answer; then
+        styleWarn "Cleanup cancelled."
+        return 1
+    fi
+
+    case $answer in
+        y|Y|yes|YES) return 0 ;;
+        *) styleWarn "Cleanup cancelled."; return 1 ;;
+    esac
 }
 
-# Remove node_modules folders
+# Remove .DS_Store files from the current folder and its descendants.
+function fnRemoveDSStoreFiles() {
+    cmdPrintAndDo find "$ROOT" -name .git -prune -o -type f -name .DS_Store -exec rm -f -- '{}' + || return 1
+    styleSuccess ".DS_Store files removed."
+}
+
+# Remove node_modules folders under Sites.
 function fnRemoveNodeModules() {
     isUnderSitesFolder
-    isInGitProject
-
-    cmdPrintAndDo find $(PWD) -type d -name "node_modules" -depth -exec rm -rf {} +
-
-    styleSuccess "node_modules folders removed successfully."
+    fnConfirm "node_modules folders" || return 1
+    cmdPrintAndDo find "$ROOT" -name .git -prune -o -type d -name node_modules -prune -exec rm -rf -- '{}' + || return 1
+    styleSuccess "node_modules folders removed."
 }
 
+# Remove cache folders under Sites.
+function fnRemoveCaches() {
+    isUnderSitesFolder
+    fnConfirm "cache folders" || return 1
+    cmdPrintAndDo find "$ROOT" -name .git -prune -o -type d '(' "${CACHES[@]}" ')' -prune -exec rm -rf -- '{}' + || return 1
+    styleSuccess "Cache folders removed."
+}
 
 # SWITCHER
 # --------------------------------
 
+# Select the function for the requested command, or show usage.
+case ${1:-} in
+    ds)    ACTION=fnRemoveDSStoreFiles ;;
+    node)  ACTION=fnRemoveNodeModules ;;
+    cache) ACTION=fnRemoveCaches ;;
+    -h|--help) fnUsage; exit 0 ;;
+    "") fnUsage; exit 1 ;;
+    *) styleError "Unknown command: $1"; exit 1 ;;
+esac
+
+# Reject extra arguments before running the action.
+if [ $# -gt 1 ]; then
+    styleError "Unknown argument: $2"
+    exit 1
+fi
+
+# Resolve the current directory and avoid cleaning / or Git metadata.
+ROOT=$(pwd -P) || exit 1
+
+if [[ $ROOT == / || $ROOT/ == */.git/* ]]; then
+    styleError "Choose a working folder outside Git metadata and below /."
+    exit 1
+fi
+
+# Generated folders used by common JavaScript tools.
+CACHES=(
+    -name .next -o -name .nuxt -o -name .svelte-kit -o -name .astro
+    -o -name .turbo -o -name .parcel-cache -o -name .vite -o -name .docusaurus
+    -o -path '*/.angular/cache' -o -path '*/.nx/cache' -o -name coverage
+)
+
+# Display the title and run the selected action.
 styleTitle "EnvCleaner"
 
-case $1 in
-    "ds")
-        fnRemoveDSStoreFiles
-        ;;
-    "node")
-        fnRemoveNodeModules
-        ;;
-    *)
-        styleError "Unknown command: $1"
-        ;;
-esac
+( "$ACTION" )

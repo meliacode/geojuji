@@ -11,7 +11,7 @@ alias grep='grep --color -Ii '      # Preferred search - (ignore binary + ignore
 alias lal='ls -lFa '                # List content     - (long format with symbol + hidden)
 alias less='less -RS '              # File pager       - (raw window + nowrap)
 alias ll='ls -lF '                  # List content     - (long format with symbol)
-alias ln='ln -sf '                  # Create a symlink - (symbolink link + force)
+alias ln='ln -s '                   # Create a symlink - (symbolink link)
 alias mkdir='mkdir -pv '            # Make directories - (recursive + verbose)
 alias mv='mv -iv '                  # Move files       - (prompt + verbose)
 alias tail='tail -100f '            # File pager       - (last 100 lines + follow)
@@ -24,13 +24,38 @@ alias c='clear'                     # Clear terminal display
 alias reload='exec bash -l'         # Reload bash profile
 
 
+# MACOS
+# --------------------------------
+
+# Show hardware information.
+alias machine_config='system_profiler SPHardwareDataType | grep "Chip\|Memory\|Cores"'
+
+# Show the IPv4 address of the default network interface and the public IPv4 address.
+machine_ip() {
+    local interface private_ip public_ip
+    interface=$(route -n get default 2>/dev/null | awk '/interface:/{print $2; exit}')
+    private_ip=$(ipconfig getifaddr "$interface" 2>/dev/null)
+    printf 'Private IP: %s\n' "${private_ip:-unavailable}"
+    public_ip=$(curl -4fsS --max-time 10 https://api.ipify.org)
+    if [ $? -eq 0 ]; then
+        printf 'Public IP:  %s\n' "$public_ip"
+    else
+        printf 'Public IP:  unavailable\n' >&2
+        return 1
+    fi
+}
+
+# Open a browser-based internet speed test.
+alias machine_speed='open https://fast.com'
+
+
 # WEB DEVELOPMENT
 # --------------------------------
 
-alias ls_bin='ls -l $GEOJUJI_PATH'
+alias ls_bin='ls -l "$GEOJUJI_PATH"'
 alias ls_brew='brew ls --versions $(brew leaves)'
 alias ls_gem='gem list --local'
-alias ls_npm='npm list --depth=0'
+alias ls_npm='npm list --depth=0 --global'
 
 alias npm_allupdate="npm outdated | sed '1d; s/ .*/@latest/' | xargs npm i --save"
 

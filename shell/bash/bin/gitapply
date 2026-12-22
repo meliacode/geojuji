@@ -1,77 +1,126 @@
 #!/bin/bash
 
-source utils-ui.sh
-source utils-functions.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/utils-functions.sh" || exit 1
 
 ###########
 # GitApply
-# A helper to apply a command in all git repositories.
+# Run a Git command in repositories under Sites.
 ###########
 
 # USAGE
 # --------------------------------
 
-# Check if there is at least one argument.
-if [ $# -lt 1 ]; then
+function fnUsage() {
     echo -e "${YELLOW_UL}Usage:${RESET}"
-    echo -e "  $(basename "$0") ${GREEN}<folder> <max-depth> <git-command>${RESET}"
+    echo -e "  $(basename "$0") ${GREEN}<folder> [max-depth] git <command> [arguments...]${RESET}"
     echo ""
     echo -e "${YELLOW_UL}Arguments:${RESET}"
-    echo -e "  ${GREEN}<folder>${RESET}      The folder to explore."
-    echo -e "  ${GREEN}<max-depth>${RESET}   The max depth to explore - default 1."
-    echo -e "  ${GREEN}<git-command>${RESET}  The command to apply in each git repository."
-    exit 1
-fi
+    echo -e "  ${GREEN}folder${RESET}      Folder to explore under ~/Sites."
+    echo -e "  ${GREEN}max-depth${RESET}   Repository depth from 0 to 5 (default: 1)."
+    echo -e "  ${GREEN}command${RESET}     Git command and its arguments."
+    echo ""
+    echo "Depth 0 checks the folder itself; depth 1 includes its direct children."
+    echo "Repositories are processed one at a time; output is grouped by repository."
+    echo ""
+    echo "Examples:"
+    echo "  $(basename "$0") . git status"
+    echo "  $(basename "$0") . 2 git remote -v"
+    echo "  $(basename "$0") ~/Sites/repository git config --get user.name"
+}
 
 
 # FUNCTIONS
 # --------------------------------
 
+# Run the requested Git command in each discovered repository.
 function fnApply() {
-    # Check if command is provided
-    if [ -z "$3" ]; then
-        styleError "No command provided to apply in git repositories."
-        exit 1
-    fi
+    local root=$1 depth=$2 marker repository result=0
+    local -a statuses
+    shift 2
 
-    # actual absolute folder
-    FOLDER_ROOT=$(pwd)
-    # relative path to explore
-    ARGS_FOLDER=${1%/}
-    # max depth sub-folder to check
-    ARGS_MAXDEPTH=$2
-    # args command to execute
-    ARGS_CMDTOEXD="${@:3}"
+    echo -e "${YELLOW_UL}Exploring:${RESET} $root"
+    echo -e "${YELLOW_UL}Max depth:${RESET} $depth"
+    echo -e "${YELLOW_UL}Command:${RESET} $*"
 
-    echo -e "${YELLOW_UL}Exploring:${RESET} $FOLDER_ROOT/$ARGS_FOLDER"
-    echo -e "${YELLOW_UL}Max Depth:${RESET} $ARGS_MAXDEPTH"
-    echo -e "${YELLOW_UL}Command:${RESET} $ARGS_CMDTOEXD"
+    # The .git marker is one level below its repository, hence depth + 1.
+    # Git uses a directory for regular repositories and a file for worktrees.
+    # -prune avoids exploring Git metadata; -print0 preserves unusual paths.
+    find "$root" -maxdepth "$((depth + 1))" -name .git '(' -type d -o -type f ')' -prune -print0 |
+    (
+        local found=false
 
-    # Loop in all git repositories found with given arguments
-    find -s $ARGS_FOLDER -type d -maxdepth $ARGS_MAXDEPTH -name ".git" | while read DIR; do
-        REPO_PATH="${DIR%/.git}"
+        # Read each null-delimited marker and run Git from its repository.
+        while IFS= read -r -d '' marker; do
+            repository=${marker%/.git}
+            found=true
+            styleSubtitle "Repository: $repository"
+            (
+                cd -P -- "$repository" || exit 1
+                isInGitProject
+                # Ignore invalid .git markers inside another checkout.
+                if [ -n "$(git rev-parse --show-prefix)" ]; then
+                    styleError "Invalid Git repository: $repository"
+                    exit 1
+                fi
+                "$@"
+            ) </dev/null || result=1
+        done
 
-        styleSubtitle "Repository: ${REPO_PATH#./}"
-
-        cd $FOLDER_ROOT/${DIR%.git}
-        eval $ARGS_CMDTOEXD
-    done
-
-    cd $FOLDER_ROOT
+        if [ "$found" = false ]; then
+            styleInfo "No Git repositories found."
+        fi
+        exit "$result"
+    )
+    # Report failures from either find or a Git command.
+    statuses=("${PIPESTATUS[@]}")
+    [ "${statuses[0]}" -eq 0 ] && [ "${statuses[1]}" -eq 0 ]
 }
 
 
 # SWITCHER
 # --------------------------------
 
+# Read the starting folder, or show usage if it is missing.
+case ${1:-} in
+    -h|--help) fnUsage; exit 0 ;;
+    "") fnUsage; exit 1 ;;
+    *) FOLDER=$1; shift ;;
+esac
+
+# Check that Git is installed before calling any Git commands.
+haveCommandExec git
+
+# Resolve the starting folder and verify that it is under ~/Sites.
+doFolderExist "$FOLDER"
+ROOT=$(CDPATH= cd -P -- "$FOLDER" && pwd -P) || exit 1
+cd -P -- "$ROOT" && isUnderSitesFolder || exit 1
+
+# Read the optional depth, defaulting to 1 and rejecting values above 5.
+DEPTH=1
+if [[ ${1:-} =~ ^[0-9]+$ ]]; then
+    if [ "${#1}" -gt 9 ] || [ "$((10#$1))" -gt 5 ]; then
+        styleError "Maximum depth is 5: $1"
+        exit 1
+    fi
+    DEPTH=$((10#$1))
+    shift
+fi
+
+# Require an explicit Git command and at least one Git argument.
+case ${1:-missing command} in
+    git)
+        if [ $# -lt 2 ]; then
+            styleError "Missing Git command."
+            exit 1
+        fi
+        ;;
+    *)
+        styleError "Not a Git command: ${1:-missing command}"
+        exit 1
+        ;;
+esac
+
+# Show the title and apply the command to the repositories.
 styleTitle "GitApply"
 
-# Check if the folder exists
-doFolderExist $1
-
-# If the max-depth is not a number, set it to 1
-if ! [[ $2 =~ ^[0-9]+$ ]]; then
-    fnApply $1 1 "${@:2}"
-else
-    fnApply $1 $2 "${@:3}"
-fi
+fnApply "$ROOT" "$DEPTH" "$@"
